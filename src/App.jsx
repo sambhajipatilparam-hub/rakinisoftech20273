@@ -36,6 +36,7 @@ import {
 } from "./Classroom.jsx";
 import StudentNotebooks from "./StudentNotebooks.jsx";
 import Assignments from "./Assignments.jsx";
+import Examinations, { StudentExamNotices } from "./Examinations.jsx";
 import { StudentDigitalLibrary, TeacherDigitalLibrary } from "./DigitalLibrary.jsx";
 import { sampleTeacherResources } from "./digitalLibraryData.js";
 import { liveKitClientConfigured, useAuth } from "./auth.jsx";
@@ -90,6 +91,7 @@ const roleNavigation = {
     label: "Student app",
     items: [
       { name: "Home", icon: LayoutDashboard },
+      { name: "Admission Form", icon: ClipboardList },
       { name: "My Courses", icon: BookOpen },
       { name: "My Digital Notebooks", icon: BookOpen },
       { name: "AI Tutor", icon: Sparkles, badge: "AI" },
@@ -162,6 +164,16 @@ const classOptions = [
   "Grade 10 · B",
 ];
 
+const initialClassSubjects = classOptions.map((className) => ({
+  className,
+  subjects: ["English", "Mathematics", "Science", "Social Studies", "Hindi", "Computer Science"],
+}));
+const initialFeeStructures = classOptions.map((className) => ({
+  className,
+  totalFee: 0,
+  allowCustom: false,
+}));
+
 const initialTeachers = [
   { id: "teacher-meera", name: "Meera Shah", title: "Mathematics Teacher", email: "meera.shah@riverdale.edu", initials: "MS", color: "lavender", classNames: ["Grade 10 · A"] },
   { id: "teacher-rohan", name: "Rohan Desai", title: "Science Teacher", email: "rohan.desai@riverdale.edu", initials: "RD", color: "mint", classNames: ["Grade 9 · B"] },
@@ -183,6 +195,56 @@ const initialTimetableEntries = [
   { id: "timetable-english-literature", courseId: "course-english", subject: "Literature", teacherId: "teacher-nisha", day: "Monday", startTime: "11:00", endTime: "12:00", room: "Room 108" },
   { id: "timetable-english-writing", courseId: "course-english", subject: "Writing Workshop", teacherId: "teacher-nisha", day: "Saturday", startTime: "09:00", endTime: "10:00", room: "Room 108" },
 ];
+
+const adminWorkspaceStorage = {
+  students: "rakini.admin.students.v1",
+  courses: "rakini.admin.courses.v1",
+  admissions: "rakini.admin.admissions.v1",
+  timetableEntries: "rakini.admin.timetable.v1",
+  classSubjects: "rakini.admin.class-subjects.v1",
+  feeStructures: "rakini.admin.fee-structures.v1",
+  studentFees: "rakini.admin.student-fees.v1",
+};
+
+function readAdminRecords(key, initialRecords, isValidRecord) {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === null) return initialRecords;
+    const records = JSON.parse(saved);
+    if (!Array.isArray(records) || !records.every(isValidRecord)) {
+      throw new Error("Saved admin workspace data has an invalid shape.");
+    }
+    return records;
+  } catch (error) {
+    console.error(`Could not restore admin workspace data from ${key}.`, error);
+    return initialRecords;
+  }
+}
+
+function formatCurrency(amount) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+function calculateStudentFee(student, feeStructure, approval) {
+  if (!feeStructure || !approval || feeStructure.totalFee <= 0) return null;
+  const payable = approval.option === "custom"
+    ? Math.min(feeStructure.totalFee, Math.max(0, Number(approval.customAmount) || 0))
+    : Math.round(feeStructure.totalFee * Number(approval.option) / 100);
+  const paid = Math.max(0, Number(approval.amountPaid) || 0);
+  return {
+    totalFee: feeStructure.totalFee,
+    percentage: approval.option === "custom" ? null : Number(approval.option),
+    payable,
+    paid,
+    balance: Math.max(0, payable - paid),
+    status: paid >= payable ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+    studentId: student.id,
+  };
+}
 
 const moduleInfo = {
   Staff: {
@@ -284,7 +346,7 @@ function StatCard({ icon: Icon, label, value, change, tone, trend = "up" }) {
   );
 }
 
-function StudentTable({ students, teachers = [], courses = [], onViewAll, limit = 5, showHeading = true }) {
+function StudentTable({ students, teachers = [], courses = [], onViewAll, onOpenProfile, limit = 5, showHeading = true }) {
   return (
     <section className="panel students-panel">
       {showHeading && <div className="panel-heading">
@@ -304,7 +366,7 @@ function StudentTable({ students, teachers = [], courses = [], onViewAll, limit 
                 <td>{teachers.filter((teacher) => teacher.classNames.includes(student.className)).map((teacher) => teacher.name).join(", ") || "Unassigned"}</td>
                 <td><span className="attendance-value">{student.attendance}</span></td>
                 <td><span className={`status-pill ${student.status === "Active" ? "status-active" : "status-review"}`}><i />{student.status}</span></td>
-                <td><button className="icon-button row-menu" aria-label={`More options for ${student.name}`}><MoreHorizontal size={17} /></button></td>
+                <td>{onOpenProfile && <button className="secondary-button" onClick={() => onOpenProfile(student.id)}>Profile</button>}</td>
               </tr>
             ))}
             {students.length === 0 && <tr><td className="empty-row" colSpan="8">No students match your search.</td></tr>}
@@ -315,7 +377,7 @@ function StudentTable({ students, teachers = [], courses = [], onViewAll, limit 
   );
 }
 
-function StudentDirectory({ students, teachers, courses, search, onAddStudent }) {
+function StudentDirectory({ students, teachers, courses, search, onAddStudent, onOpenProfile }) {
   const [selectedClass, setSelectedClass] = useState("All classes");
   const [selectedTeacher, setSelectedTeacher] = useState("all");
   const classes = ["All classes", ...new Set([...classOptions, ...students.map((student) => student.className)])];
@@ -355,13 +417,13 @@ function StudentDirectory({ students, teachers, courses, search, onAddStudent })
             {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
           </select>
         </label>
-        <StudentTable students={visibleStudents} teachers={teachers} courses={courses} limit={null} showHeading={false} />
+        <StudentTable students={visibleStudents} teachers={teachers} courses={courses} onOpenProfile={onOpenProfile} limit={null} showHeading={false} />
       </section>
     </div>
   );
 }
 
-function AdmissionsPage({ admissions, courses, onNewApplication, onCompleteAdmission, onCancelAdmission }) {
+function AdmissionsPage({ admissions, courses, classSubjects, onNewApplication, onCompleteAdmission, onCancelAdmission, onSaveClassSubjects }) {
   const admittedCount = admissions.filter((admission) => admission.status === "Admitted").length;
   return (
     <div className="students-page">
@@ -383,6 +445,7 @@ function AdmissionsPage({ admissions, courses, onNewApplication, onCompleteAdmis
                 <div className="admission-copy">
                   <strong>{admission.name}</strong>
                   <small>{admission.className} · {courses.find((course) => course.id === admission.courseId)?.title || "Course unavailable"} · Guardian: {admission.guardianName} · {admission.contact}</small>
+                  {admission.subjects?.length > 0 && <small>Subjects: {admission.subjects.join(", ")}</small>}
                 </div>
                 <span className={`admission-status${admission.status === "Admitted" ? " admission-status-done" : ""}`}>{admission.status}</span>
                 <button className={isAdmitted || isCancelled || !courseAvailable ? "secondary-button" : "primary-button"} disabled={isAdmitted || isCancelled || !courseAvailable} onClick={() => onCompleteAdmission(admission.id)}>
@@ -397,6 +460,195 @@ function AdmissionsPage({ admissions, courses, onNewApplication, onCompleteAdmis
           <div className="admissions-empty"><ClipboardList size={22} /><strong>No applications yet</strong><span>Add an application to start tracking admissions.</span></div>
         )}
       </section>
+      <ClassSubjectManagement classSubjects={classSubjects} onSave={onSaveClassSubjects} />
+    </div>
+  );
+}
+
+function ClassSubjectManagement({ classSubjects, onSave }) {
+  const [className, setClassName] = useState(classOptions[0]);
+  const currentSubjects = classSubjects.find((item) => item.className === className)?.subjects || [];
+  const [draft, setDraft] = useState(currentSubjects.join("\n"));
+
+  useEffect(() => setDraft(currentSubjects.join("\n")), [className, classSubjects]);
+
+  return (
+    <section className="panel full-students-panel class-subject-management">
+      <div className="panel-heading"><div><h2>Class-wise subjects</h2><p>Manage the subjects shown on admission forms for each class.</p></div></div>
+      <div className="class-subject-editor">
+        <label>Class
+          <select value={className} onChange={(event) => setClassName(event.target.value)}>
+            {classOptions.map((option) => <option key={option}>{option}</option>)}
+          </select>
+        </label>
+        <label>Subjects (one per line)
+          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Mathematics&#10;Science" rows={5} />
+        </label>
+        <button className="primary-button" onClick={() => onSave(className, draft.split("\n").map((subject) => subject.trim()).filter(Boolean))}>
+          <Check size={15} />Save class subjects
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function StudentProfilePage({ student, admissions, courses, classSubjects, feeStructure, feeApproval, onBack, onOpenFees, backLabel = "Back to students" }) {
+  const admission = admissions.find((item) => item.id === student.admissionId)
+    || admissions.find((item) => item.studentId === student.id);
+  const subjects = classSubjects.find((item) => item.className === student.className)?.subjects || admission?.subjects || [];
+  const fee = calculateStudentFee(student, feeStructure, feeApproval);
+
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">STUDENT RECORD</span><h1>{student.name}</h1><p>{student.id} · {student.className}</p></div>
+        <button className="secondary-button" onClick={onBack}><ChevronRight className="back-icon" size={16} />{backLabel}</button>
+      </div>
+      <section className="panel student-record-panel">
+        <div className="panel-heading"><div><h2>Student profile</h2><p>Admission details and approved class information.</p></div></div>
+        <dl className="student-record-grid">
+          <div><dt>Student ID</dt><dd>{student.id}</dd></div>
+          <div><dt>Class</dt><dd>{student.className}</dd></div>
+          <div><dt>Course</dt><dd>{courses.find((course) => course.id === student.courseId)?.title || "Not enrolled"}</dd></div>
+          <div><dt>Guardian</dt><dd>{student.guardianName || admission?.guardianName || "—"}</dd></div>
+          <div><dt>Contact</dt><dd>{student.contact || admission?.contact || "—"}</dd></div>
+        </dl>
+      </section>
+      <section className="panel student-record-panel">
+        <div className="panel-heading"><div><h2>Admission form</h2><p>{admission ? `Application ${admission.id} · ${admission.status}` : "No submitted admission form is linked to this student."}</p></div></div>
+        {admission ? (
+          <dl className="student-record-grid">
+            <div><dt>Applicant</dt><dd>{admission.name}</dd></div>
+            <div><dt>Requested class</dt><dd>{admission.className}</dd></div>
+            <div><dt>Course</dt><dd>{courses.find((course) => course.id === admission.courseId)?.title || "Course unavailable"}</dd></div>
+            <div><dt>Guardian</dt><dd>{admission.guardianName || "—"}</dd></div>
+            <div><dt>Contact</dt><dd>{admission.contact || "—"}</dd></div>
+          </dl>
+        ) : <p className="student-record-empty">This sample student was created outside the admission workflow.</p>}
+        <div className="student-subjects"><strong>Subjects for {student.className}</strong><div>{subjects.length ? subjects.map((subject) => <span key={subject}>{subject}</span>) : <small>No subjects have been configured for this class.</small>}</div></div>
+      </section>
+      <section className="panel student-record-panel">
+        <div className="panel-heading"><div><h2>Approved fees</h2><p>Only fee details approved by the administrator are shown.</p></div><button className="text-button" onClick={onOpenFees}>View fee details <ArrowRight size={14} /></button></div>
+        {fee ? <FeeSummary fee={fee} approval={feeApproval} /> : <p className="student-record-empty">No fee option has been approved for this student yet.</p>}
+      </section>
+    </div>
+  );
+}
+
+function FeeSummary({ fee, approval }) {
+  return (
+    <dl className="student-record-grid fee-summary-grid">
+      <div><dt>Total class fees</dt><dd>{formatCurrency(fee.totalFee)}</dd></div>
+      <div><dt>Approved payment option</dt><dd>{fee.percentage === null ? `Custom · ${formatCurrency(fee.payable)}` : `${fee.percentage}%`}</dd></div>
+      <div><dt>Amount payable</dt><dd>{formatCurrency(fee.payable)}</dd></div>
+      <div><dt>Amount paid</dt><dd>{formatCurrency(fee.paid)}</dd></div>
+      <div><dt>Remaining balance</dt><dd>{formatCurrency(fee.balance)}</dd></div>
+      <div><dt>Payment status</dt><dd><span className={`fee-status fee-status-${fee.status.toLowerCase()}`}>{fee.status}</span></dd></div>
+      {approval?.option === "custom" && <div><dt>Approved by</dt><dd>Administrator</dd></div>}
+    </dl>
+  );
+}
+
+function FeeManagement({ students, feeStructures, studentFees, onSaveFeeStructure, onApproveStudentFee }) {
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">INSTITUTION · FINANCE</span><h1>Fee Structure Management</h1><p>Set class fees and approve each student's payment option.</p></div>
+      </div>
+      <section className="panel full-students-panel fee-structure-panel">
+        <div className="panel-heading"><div><h2>Class fee structures</h2><p>Custom amounts can be approved per student only when enabled for that class.</p></div></div>
+        <div className="fee-structure-list">
+          {feeStructures.map((structure) => (
+            <ClassFeeEditor key={structure.className} structure={structure} onSave={onSaveFeeStructure} />
+          ))}
+        </div>
+      </section>
+      <section className="panel full-students-panel">
+        <div className="panel-heading"><div><h2>Student fee approvals</h2><p>Select an approved payment option and record payments. Students can only view these details.</p></div></div>
+        <div className="fee-approval-list">
+          {students.map((student) => {
+            const structure = feeStructures.find((item) => item.className === student.className);
+            return <StudentFeeApprovalRow
+              key={student.id}
+              student={student}
+              structure={structure}
+              approval={studentFees.find((item) => item.studentId === student.id)}
+              onApprove={onApproveStudentFee}
+            />;
+          })}
+          {students.length === 0 && <p className="student-record-empty">No student records are available.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ClassFeeEditor({ structure, onSave }) {
+  const [totalFee, setTotalFee] = useState(String(structure.totalFee));
+  const [allowCustom, setAllowCustom] = useState(structure.allowCustom);
+
+  useEffect(() => {
+    setTotalFee(String(structure.totalFee));
+    setAllowCustom(structure.allowCustom);
+  }, [structure.totalFee, structure.allowCustom]);
+
+  return (
+    <form className="class-fee-row" onSubmit={(event) => {
+      event.preventDefault();
+      onSave(structure.className, Number(totalFee), allowCustom);
+    }}>
+      <strong>{structure.className}</strong>
+      <label>Total fees (₹)<input type="number" min="0" step="1" required value={totalFee} onChange={(event) => setTotalFee(event.target.value)} /></label>
+      <label className="fee-custom-toggle"><input type="checkbox" checked={allowCustom} onChange={(event) => setAllowCustom(event.target.checked)} />Allow custom amount</label>
+      <button className="secondary-button" type="submit">Save structure</button>
+    </form>
+  );
+}
+
+function StudentFeeApprovalRow({ student, structure, approval, onApprove }) {
+  const [option, setOption] = useState(approval?.option || "25");
+  const [customAmount, setCustomAmount] = useState(String(approval?.customAmount || ""));
+  const [amountPaid, setAmountPaid] = useState(String(approval?.amountPaid || 0));
+  const fee = calculateStudentFee(student, structure, approval);
+
+  useEffect(() => {
+    setOption(approval?.option || "25");
+    setCustomAmount(String(approval?.customAmount || ""));
+    setAmountPaid(String(approval?.amountPaid || 0));
+  }, [approval?.option, approval?.customAmount, approval?.amountPaid]);
+
+  const canApprove = structure?.totalFee > 0;
+  return (
+    <form className="student-fee-row" onSubmit={(event) => {
+      event.preventDefault();
+      onApprove(student.id, option, Number(customAmount), Number(amountPaid));
+    }}>
+      <div className="student-fee-identity"><strong>{student.name}</strong><small>{student.id} · {student.className}</small></div>
+      <label>Payment option
+        <select value={option} disabled={!canApprove} onChange={(event) => setOption(event.target.value)}>
+          <option value="25">25%</option><option value="50">50%</option><option value="100">100%</option>
+          {structure?.allowCustom && <option value="custom">Custom amount</option>}
+        </select>
+      </label>
+      {option === "custom" && <label>Approved amount (₹)<input type="number" min="0" max={structure?.totalFee || undefined} step="1" value={customAmount} onChange={(event) => setCustomAmount(event.target.value)} required /></label>}
+      <label>Amount paid (₹)<input type="number" min="0" max={structure?.totalFee || undefined} step="1" value={amountPaid} onChange={(event) => setAmountPaid(event.target.value)} required /></label>
+      <div className="student-fee-calculated">
+        <span>Payable <strong>{fee ? formatCurrency(fee.payable) : "Not approved"}</strong></span>
+        <span>Balance <strong>{fee ? formatCurrency(fee.balance) : "—"}</strong></span>
+      </div>
+      <button className="primary-button" type="submit" disabled={!canApprove}>Approve & save</button>
+    </form>
+  );
+}
+
+function StudentFeesPage({ student, feeStructure, approval }) {
+  const fee = student && calculateStudentFee(student, feeStructure, approval);
+  return (
+    <div className="students-page">
+      <div className="page-heading"><div><span className="eyebrow">STUDENT APP · FINANCE</span><h1>My Fees</h1><p>Your approved fee structure and payment status.</p></div></div>
+      {!student ? <section className="panel teacher-empty-panel">No student profile is linked to this account.</section>
+        : fee ? <section className="panel student-record-panel"><div className="panel-heading"><div><h2>{student.className} fee statement</h2><p>Approved by the administrator · Read only</p></div></div><FeeSummary fee={fee} approval={approval} /></section>
+          : <section className="panel teacher-empty-panel">Your class fee structure has not been approved yet.</section>}
     </div>
   );
 }
@@ -1040,6 +1292,7 @@ function StudentDashboard({ date, student, onNavigate, meeting, sharedNotes, onJ
       {meeting?.status === "live" && <button className="student-live-banner" onClick={onJoinMeeting}><span className="live-indicator"><i />LIVE</span><span><strong>{meeting.subject} is live</strong><small>{meeting.className} · Your teacher is waiting</small></span><span className="live-join-text">Join class <ArrowRight size={14} /></span></button>}
       {meeting?.status === "scheduled" && <button className="student-scheduled-banner" onClick={() => onNavigate("Smart Classroom")}><span className="upcoming-date"><CalendarDays size={15} /></span><span><strong>{meeting.subject} · {meeting.className}</strong><small>Online class scheduled for {new Date(meeting.scheduledAt).toLocaleString()}</small></span><span className="live-join-text">View details <ArrowRight size={14} /></span></button>}
       {sharedNotes && <button className="student-notes-banner" onClick={() => onNavigate("Smart Classroom")}><span className="published-note-icon"><ClipboardList size={16} /></span><span><strong>New lecture notes are ready</strong><small>{sharedNotes.title} · View or download your PDF notes</small></span><ArrowRight size={15} /></button>}
+      <StudentExamNotices student={student} onNavigate={onNavigate} />
       <section className="portal-metrics student-metrics">
         <PortalMetric icon={BookOpen} label="My courses" value={student?.courseId ? "1" : "0"} detail={student?.courseId ? "Course enrollment active" : "Choose a course to get started"} tone="stat-violet" />
         <PortalMetric icon={ClipboardList} label="Assignments due" value="2" detail="Next one due tomorrow" tone="stat-orange" />
@@ -1143,12 +1396,13 @@ function AddStudentModal({ initialClass = classOptions[0], courses, onClose, onA
   );
 }
 
-function AddAdmissionModal({ courses, onClose, onAdd }) {
+function AddAdmissionModal({ courses, classSubjects, onClose, onAdd }) {
   const [name, setName] = useState("");
   const [className, setClassName] = useState(classOptions[0]);
   const [courseId, setCourseId] = useState(courses[0]?.id || "");
   const [guardianName, setGuardianName] = useState("");
   const [contact, setContact] = useState("");
+  const subjects = classSubjects.find((item) => item.className === className)?.subjects || [];
   function submit(event) {
     event.preventDefault();
     onAdd({ name: name.trim(), className, courseId, guardianName: guardianName.trim(), contact: contact.trim() });
@@ -1168,6 +1422,10 @@ function AddAdmissionModal({ courses, onClose, onAdd }) {
           <select id="applicant-class" value={className} onChange={(event) => setClassName(event.target.value)}>
             {classOptions.map((option) => <option key={option}>{option}</option>)}
           </select>
+          <div className="admission-subject-preview">
+            <strong>Subjects for {className}</strong>
+            <div>{subjects.length ? subjects.map((subject) => <span key={subject}>{subject}</span>) : <small>No subjects configured for this class.</small>}</div>
+          </div>
           <label htmlFor="applicant-course">Course</label>
           <select id="applicant-course" required value={courseId} disabled={courses.length === 0} onChange={(event) => setCourseId(event.target.value)}>
             {courses.length
@@ -1181,6 +1439,53 @@ function AddAdmissionModal({ courses, onClose, onAdd }) {
           <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={!courseId}><Plus size={16} />Save application</button></div>
         </form>
       </section>
+    </div>
+  );
+}
+
+function StudentAdmissionFormPage({ student, admissions, courses, classSubjects, onSubmit }) {
+  const existingAdmission = admissions.find((item) => item.studentId === student?.id
+    && ["Under review", "Admitted"].includes(item.status));
+  const [className, setClassName] = useState(student?.className || classOptions[0]);
+  const [courseId, setCourseId] = useState(student?.courseId || courses[0]?.id || "");
+  const [guardianName, setGuardianName] = useState(student?.guardianName || "");
+  const [contact, setContact] = useState(student?.contact || "");
+  const subjects = classSubjects.find((item) => item.className === className)?.subjects || [];
+
+  if (!student) return <section className="panel teacher-empty-panel">Sign in with a linked student profile to submit an admission form.</section>;
+
+  return (
+    <div className="students-page">
+      <div className="page-heading"><div><span className="eyebrow">STUDENT APP · ADMISSIONS</span><h1>Admission Form</h1><p>Review your class subjects and submit your admission details for administrator approval.</p></div></div>
+      {existingAdmission ? (
+        <section className="panel student-record-panel">
+          <div className="panel-heading"><div><h2>Your application</h2><p>{existingAdmission.id} · {existingAdmission.status}</p></div></div>
+          <dl className="student-record-grid">
+            <div><dt>Student</dt><dd>{existingAdmission.name}</dd></div>
+            <div><dt>Requested class</dt><dd>{existingAdmission.className}</dd></div>
+            <div><dt>Requested course</dt><dd>{courses.find((course) => course.id === existingAdmission.courseId)?.title || "Course unavailable"}</dd></div>
+            <div><dt>Guardian</dt><dd>{existingAdmission.guardianName || "—"}</dd></div>
+            <div><dt>Contact</dt><dd>{existingAdmission.contact || "—"}</dd></div>
+          </dl>
+          <div className="student-subjects"><strong>Subjects for {existingAdmission.className}</strong><div>{(classSubjects.find((item) => item.className === existingAdmission.className)?.subjects || existingAdmission.subjects || []).map((subject) => <span key={subject}>{subject}</span>)}</div></div>
+        </section>
+      ) : (
+        <section className="panel student-record-panel student-admission-form">
+          <div className="panel-heading"><div><h2>Application details</h2><p>Your name and student ID are linked to your existing profile.</p></div></div>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit({ studentId: student.id, name: student.name, className, courseId, guardianName: guardianName.trim(), contact: contact.trim() });
+          }}>
+            <label>Student name<input value={student.name} readOnly /></label>
+            <label>Class<select value={className} onChange={(event) => setClassName(event.target.value)}>{classOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+            <div className="admission-subject-preview"><strong>Subjects for {className}</strong><div>{subjects.length ? subjects.map((subject) => <span key={subject}>{subject}</span>) : <small>No subjects configured for this class.</small>}</div></div>
+            <label>Course<select value={courseId} disabled={!courses.length} onChange={(event) => setCourseId(event.target.value)}>{courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}</select></label>
+            <label>Parent or guardian<input required value={guardianName} onChange={(event) => setGuardianName(event.target.value)} /></label>
+            <label>Contact number<input type="tel" required value={contact} onChange={(event) => setContact(event.target.value)} /></label>
+            <button type="submit" className="primary-button" disabled={!courseId}>Submit for administrator review</button>
+          </form>
+        </section>
+      )}
     </div>
   );
 }
@@ -1199,12 +1504,50 @@ export default function App() {
     const role = getInitialRole();
     return role === "Teacher" ? "Dashboard" : role === "Student" ? "Home" : "Overview";
   });
-  const [students, setStudents] = useState(initialStudents);
-  const [courses, setCourses] = useState(initialCourses);
+  const [students, setStudents] = useState(() => readAdminRecords(
+    adminWorkspaceStorage.students,
+    initialStudents,
+    (student) => student && typeof student.id === "string" && typeof student.name === "string"
+      && (student.courseId === null || typeof student.courseId === "string"),
+  ));
+  const [courses, setCourses] = useState(() => readAdminRecords(
+    adminWorkspaceStorage.courses,
+    initialCourses,
+    (course) => course && typeof course.id === "string" && typeof course.title === "string"
+      && ["active", "archived"].includes(course.status),
+  ));
   const [teachers, setTeachers] = useState(initialTeachers);
-  const [timetableEntries, setTimetableEntries] = useState(initialTimetableEntries);
-  const [admissions, setAdmissions] = useState([]);
+  const [timetableEntries, setTimetableEntries] = useState(() => readAdminRecords(
+    adminWorkspaceStorage.timetableEntries,
+    initialTimetableEntries,
+    (entry) => entry && typeof entry.id === "string" && typeof entry.courseId === "string",
+  ));
+  const [admissions, setAdmissions] = useState(() => readAdminRecords(
+    adminWorkspaceStorage.admissions,
+    [],
+    (admission) => admission && typeof admission.id === "string" && typeof admission.name === "string"
+      && typeof admission.courseId === "string" && typeof admission.status === "string",
+  ));
+  const [classSubjects, setClassSubjects] = useState(() => readAdminRecords(
+    adminWorkspaceStorage.classSubjects,
+    initialClassSubjects,
+    (item) => item && typeof item.className === "string" && Array.isArray(item.subjects)
+      && item.subjects.every((subject) => typeof subject === "string"),
+  ));
+  const [feeStructures, setFeeStructures] = useState(() => readAdminRecords(
+    adminWorkspaceStorage.feeStructures,
+    initialFeeStructures,
+    (item) => item && typeof item.className === "string" && Number.isFinite(item.totalFee)
+      && typeof item.allowCustom === "boolean",
+  ));
+  const [studentFees, setStudentFees] = useState(() => readAdminRecords(
+    adminWorkspaceStorage.studentFees,
+    [],
+    (item) => item && typeof item.studentId === "string" && ["25", "50", "100", "custom"].includes(item.option)
+      && Number.isFinite(item.amountPaid),
+  ));
   const [search, setSearch] = useState("");
+  const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [studentModalClass, setStudentModalClass] = useState(classOptions[0]);
   const [showStudentModal, setShowStudentModal] = useState(false);
   const [showAdmissionModal, setShowAdmissionModal] = useState(false);
@@ -1223,6 +1566,25 @@ export default function App() {
   const [teacherResources, setTeacherResources] = useState(sampleTeacherResources);
   const [notebookTarget, setNotebookTarget] = useState(null);
   const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    for (const [key, records, label] of [
+      [adminWorkspaceStorage.students, students, "student records"],
+      [adminWorkspaceStorage.courses, courses, "courses"],
+      [adminWorkspaceStorage.admissions, admissions, "admissions"],
+      [adminWorkspaceStorage.timetableEntries, timetableEntries, "timetable entries"],
+      [adminWorkspaceStorage.classSubjects, classSubjects, "class subjects"],
+      [adminWorkspaceStorage.feeStructures, feeStructures, "fee structures"],
+      [adminWorkspaceStorage.studentFees, studentFees, "student fee approvals"],
+    ]) {
+      try {
+        localStorage.setItem(key, JSON.stringify(records));
+      } catch (error) {
+        console.error(`Could not save admin ${label}.`, error);
+        setToast(`Changes were made, but ${label} could not be saved in this browser.`);
+      }
+    }
+  }, [students, courses, admissions, timetableEntries, classSubjects, feeStructures, studentFees]);
 
   useEffect(() => {
     const requestedMeeting = new URLSearchParams(window.location.search).get("meeting");
@@ -1369,6 +1731,7 @@ export default function App() {
     }
     return students.find((student) => student.id === "RK20240081") || null;
   }, [auth.configured, auth.role, auth.user?.app_metadata?.student_id, students]);
+  const selectedStudent = students.find((student) => student.id === selectedStudentId);
   const activeCourses = useMemo(() => courses.filter((course) => course.status === "active"), [courses]);
   const currentRole = activeRole === "Teacher" && currentTeacher
     ? { ...roleMeta.Teacher, name: currentTeacher.name, shortName: `${currentTeacher.name.split(/\s+/)[0]} ${currentTeacher.name.split(/\s+/).slice(-1)[0][0]}.`, initials: currentTeacher.initials }
@@ -1570,7 +1933,19 @@ export default function App() {
   function addStudent({ name, className, courseId, guardianName = "", contact = "" }) {
     const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
     const id = `RK${Date.now().toString().slice(-8)}`;
-    setStudents((current) => [{ name, initials, color: "blue", id, className, courseId, guardianName, contact, attendance: "—", status: "Active" }, ...current]);
+    const admissionId = `ADM${Date.now().toString().slice(-8)}`;
+    setStudents((current) => [{ name, initials, color: "blue", id, className, courseId, admissionId, guardianName, contact, attendance: "—", status: "Active" }, ...current]);
+    setAdmissions((current) => [{
+      id: admissionId,
+      studentId: id,
+      name,
+      className,
+      courseId,
+      guardianName,
+      contact,
+      subjects: classSubjects.find((item) => item.className === className)?.subjects || [],
+      status: "Admitted",
+    }, ...current]);
     setShowStudentModal(false);
     setActivePage("Students");
     setToast(`${name} was added to ${className} and enrolled in ${courses.find((course) => course.id === courseId)?.title || "the selected course"}.`);
@@ -1581,11 +1956,20 @@ export default function App() {
       setToast("Choose a course that is currently available for enrollment.");
       return;
     }
+    if (!classOptions.includes(application.className)) {
+      setToast("Choose an available class for this application.");
+      return;
+    }
+    if (application.studentId && admissions.some((item) => item.studentId === application.studentId && ["Under review", "Admitted"].includes(item.status))) {
+      setToast("A current admission form is already linked to this student.");
+      return;
+    }
     setAdmissions((current) => [{
       ...application,
+      subjects: classSubjects.find((item) => item.className === application.className)?.subjects || [],
       id: `ADM${Date.now().toString().slice(-8)}`,
       status: "Under review",
-      studentId: null,
+      studentId: application.studentId || null,
     }, ...current]);
     setShowAdmissionModal(false);
     setToast(`${application.name}’s application was added.`);
@@ -1593,26 +1977,39 @@ export default function App() {
 
   function completeAdmission(admissionId) {
     const admission = admissions.find((item) => item.id === admissionId);
-    if (!admission || admission.status === "Admitted") return;
+    if (!admission || ["Admitted", "Cancelled"].includes(admission.status)) return;
     const course = courses.find((item) => item.id === admission.courseId && item.status === "active");
     if (!course) {
       setToast("This course is no longer available. Update the application before completing admission.");
       return;
     }
     const initials = admission.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-    const studentId = `RK${Date.now().toString().slice(-8)}`;
-    setStudents((current) => [{
-      name: admission.name,
-      initials,
-      color: "blue",
-      id: studentId,
-      className: admission.className,
-      courseId: admission.courseId,
-      guardianName: admission.guardianName,
-      contact: admission.contact,
-      attendance: "—",
-      status: "Active",
-    }, ...current]);
+    const existingStudent = admission.studentId && students.find((student) => student.id === admission.studentId);
+    const studentId = existingStudent?.id || `RK${Date.now().toString().slice(-8)}`;
+    if (existingStudent) {
+      setStudents((current) => current.map((student) => student.id === studentId ? {
+        ...student,
+        className: admission.className,
+        courseId: admission.courseId,
+        admissionId: admission.id,
+        guardianName: admission.guardianName,
+        contact: admission.contact,
+      } : student));
+    } else {
+      setStudents((current) => [{
+        name: admission.name,
+        initials,
+        color: "blue",
+        id: studentId,
+        className: admission.className,
+        courseId: admission.courseId,
+        admissionId: admission.id,
+        guardianName: admission.guardianName,
+        contact: admission.contact,
+        attendance: "—",
+        status: "Active",
+      }, ...current]);
+    }
     setAdmissions((current) => current.map((item) => item.id === admissionId ? { ...item, status: "Admitted", studentId } : item));
     setToast(`${admission.name} was enrolled in ${course.title} and added to ${admission.className}.`);
   }
@@ -1692,6 +2089,62 @@ export default function App() {
     }
     setStudents((current) => current.map((item) => item.id === studentId ? { ...item, courseId } : item));
     setToast(course ? `${student.name} was moved to ${course.title}.` : `${student.name} was removed from the course.`);
+  }
+
+  function saveClassSubjects(className, subjects) {
+    const cleanedSubjects = [...new Map(subjects.map((subject) => [subject.toLowerCase(), subject])).values()];
+    if (!classOptions.includes(className)) {
+      setToast("Choose a valid class before saving its subjects.");
+      return;
+    }
+    setClassSubjects((current) => {
+      const saved = { className, subjects: cleanedSubjects };
+      return current.some((item) => item.className === className)
+        ? current.map((item) => item.className === className ? saved : item)
+        : [...current, saved];
+    });
+    setToast(`Subjects for ${className} were updated.`);
+  }
+
+  function saveFeeStructure(className, totalFee, allowCustom) {
+    if (!classOptions.includes(className) || !Number.isFinite(totalFee) || totalFee < 0) {
+      setToast("Enter a valid non-negative fee for this class.");
+      return;
+    }
+    setFeeStructures((current) => {
+      const saved = { className, totalFee, allowCustom };
+      return current.some((item) => item.className === className)
+        ? current.map((item) => item.className === className ? saved : item)
+        : [...current, saved];
+    });
+    setToast(`Fee structure for ${className} was updated.`);
+  }
+
+  function approveStudentFee(studentId, option, customAmount, amountPaid) {
+    const student = students.find((item) => item.id === studentId);
+    const structure = feeStructures.find((item) => item.className === student?.className);
+    if (!student || !structure || structure.totalFee <= 0) {
+      setToast("Set a class fee above zero before approving a student fee.");
+      return;
+    }
+    if (!["25", "50", "100", "custom"].includes(option)
+      || (option === "custom" && !structure.allowCustom)) {
+      setToast("Choose a payment option allowed for this class.");
+      return;
+    }
+    const payable = option === "custom"
+      ? customAmount
+      : Math.round(structure.totalFee * Number(option) / 100);
+    if (!Number.isFinite(payable) || payable <= 0 || payable > structure.totalFee
+      || !Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > payable) {
+      setToast("The approved amount and payment must be within the class fee and approved payable amount.");
+      return;
+    }
+    const approval = { studentId, option, customAmount: option === "custom" ? customAmount : null, amountPaid };
+    setStudentFees((current) => current.some((item) => item.studentId === studentId)
+      ? current.map((item) => item.studentId === studentId ? approval : item)
+      : [...current, approval]);
+    setToast(`Fee approval for ${student.name} was saved.`);
   }
 
   function saveTimetableEntry(entry) {
@@ -1858,6 +2311,30 @@ export default function App() {
             <Assignments key={activeRole} role={activeRole} auth={auth} />
           ) : activeRole === "Student" && activePage === "My Courses" ? (
             <StudentCoursesPage student={currentStudent} courses={courses} students={students} onEnroll={enrollCurrentStudent} />
+          ) : activeRole === "Student" && activePage === "Admission Form" ? (
+            <StudentAdmissionFormPage student={currentStudent} admissions={admissions} courses={activeCourses} classSubjects={classSubjects} onSubmit={addAdmission} />
+          ) : activeRole === "Student" && activePage === "Profile" ? (
+            currentStudent
+              ? <StudentProfilePage
+                student={currentStudent}
+                admissions={admissions}
+                courses={courses}
+                classSubjects={classSubjects}
+                feeStructure={feeStructures.find((item) => item.className === currentStudent.className)}
+                feeApproval={studentFees.find((item) => item.studentId === currentStudent.id)}
+                onBack={() => navigate("Home")}
+                onOpenFees={() => navigate("Fees")}
+                backLabel="Back to home"
+              />
+              : <section className="panel teacher-empty-panel">No student profile is linked to this account.</section>
+          ) : activeRole === "Student" && activePage === "Fees" ? (
+            <StudentFeesPage
+              student={currentStudent}
+              feeStructure={feeStructures.find((item) => item.className === currentStudent?.className)}
+              approval={studentFees.find((item) => item.studentId === currentStudent?.id)}
+            />
+          ) : activeRole === "Student" && activePage === "Exams" ? (
+            <Examinations role="student" students={students} student={currentStudent} classSubjects={classSubjects} auth={auth} />
           ) : activeRole === "Teacher" && activePage === "My Classes" ? (
             <TeacherClassesPage teacher={currentTeacher} students={students} teachers={teachers} onBack={() => navigate("Dashboard")} />
           ) : activeRole === "Teacher" && activePage === "Smart Classroom" ? (
@@ -1913,7 +2390,7 @@ export default function App() {
                   <p className="ai-disclaimer">Illustrative insights based on sample data.</p>
                 </section>
               </div>
-              <StudentTable students={filteredStudents} teachers={teachers} courses={courses} onViewAll={() => navigate("Students")} />
+              <StudentTable students={filteredStudents} teachers={teachers} courses={courses} onViewAll={() => navigate("Students")} onOpenProfile={(studentId) => { setSelectedStudentId(studentId); navigate("Student profile"); }} />
               <footer className="page-footer"><span>© 2025 Rakini Smart Education</span><span><span className="online-dot" /> All systems operational <span className="footer-separator">·</span> Demo workspace</span></footer>
             </>
           ) : activePage === "Timetable" ? (
@@ -1947,17 +2424,36 @@ export default function App() {
                 onEditTeacher={(teacher) => { setEditingTeacher(teacher); setShowTeacherModal(true); }}
                 onManageClass={setManagingClass}
               />
+          ) : activePage === "Fees" ? (
+            auth.configured && auth.role !== "admin"
+              ? <section className="panel teacher-empty-panel">Administrator access is required to manage fee structures and approvals.</section>
+              : <FeeManagement students={students} feeStructures={feeStructures} studentFees={studentFees} onSaveFeeStructure={saveFeeStructure} onApproveStudentFee={approveStudentFee} />
+          ) : activePage === "Examinations" ? (
+            auth.configured && auth.role !== "admin"
+              ? <section className="panel teacher-empty-panel">Administrator access is required to manage examinations.</section>
+              : <Examinations role="admin" students={students} student={currentStudent} classSubjects={classSubjects} auth={auth} />
           ) : activePage === "Admissions" ? (
-            <AdmissionsPage admissions={admissions} courses={courses} onNewApplication={() => setShowAdmissionModal(true)} onCompleteAdmission={completeAdmission} onCancelAdmission={cancelAdmission} />
+            <AdmissionsPage admissions={admissions} courses={courses} classSubjects={classSubjects} onNewApplication={() => setShowAdmissionModal(true)} onCompleteAdmission={completeAdmission} onCancelAdmission={cancelAdmission} onSaveClassSubjects={saveClassSubjects} />
           ) : activePage === "Students" ? (
-            <StudentDirectory students={students} teachers={teachers} courses={courses} search={search} onAddStudent={(className) => { setShowStudentModal(true); setStudentModalClass(className); }} />
+            <StudentDirectory students={students} teachers={teachers} courses={courses} search={search} onAddStudent={(className) => { setShowStudentModal(true); setStudentModalClass(className); }} onOpenProfile={(studentId) => { setSelectedStudentId(studentId); setActivePage("Student profile"); }} />
+          ) : activePage === "Student profile" && selectedStudent ? (
+            <StudentProfilePage
+              student={selectedStudent}
+              admissions={admissions}
+              courses={courses}
+              classSubjects={classSubjects}
+              feeStructure={feeStructures.find((item) => item.className === selectedStudent.className)}
+              feeApproval={studentFees.find((item) => item.studentId === selectedStudent.id)}
+              onBack={() => navigate("Students")}
+              onOpenFees={() => navigate("Fees")}
+            />
           ) : (
             <ModulePage name={activePage} onBack={() => navigate("Overview")} />
           )}
         </div>
       </main>
       {showStudentModal && <AddStudentModal initialClass={studentModalClass} courses={activeCourses} onClose={() => setShowStudentModal(false)} onAdd={addStudent} />}
-      {showAdmissionModal && <AddAdmissionModal courses={activeCourses} onClose={() => setShowAdmissionModal(false)} onAdd={addAdmission} />}
+      {showAdmissionModal && <AddAdmissionModal courses={activeCourses} classSubjects={classSubjects} onClose={() => setShowAdmissionModal(false)} onAdd={addAdmission} />}
       {showTeacherModal && <TeacherEditorModal teacher={editingTeacher} onClose={() => { setShowTeacherModal(false); setEditingTeacher(null); }} onSave={saveTeacher} />}
       {managingClass && <ClassAssignmentModal className={managingClass} teachers={teachers} onClose={() => setManagingClass("")} onSave={saveClassAssignments} />}
       {showCourseModal && <CourseEditorModal course={editingCourse} onClose={() => { setShowCourseModal(false); setEditingCourse(null); }} onSave={saveCourse} />}

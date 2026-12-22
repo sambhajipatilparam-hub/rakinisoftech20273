@@ -16,6 +16,16 @@ in one course at a time. The Timetable Panel provides a separate Monday-to-
 Saturday schedule for each course, with editable subject, teacher, day, time,
 and room details. Conflicting sessions for the same course or teacher are
 rejected.
+Students can submit an admission form with subjects drawn from their selected
+class; administrators review applications and maintain class-wise subject and
+fee settings. Approved 25%, 50%, 100%, or enabled custom fee options and
+manually recorded payments are reflected in the student's profile and Fees
+panel.
+The Examination Management panel supports class-wise theory/practical and
+backlog subjects, draft/published forms, locked student submissions,
+administrator-authorized corrections with audit history, holiday-aware
+Monday-to-Saturday timetable generation, timetable approval, and configurable
+hall-ticket branding. Published forms appear on eligible student dashboards.
 The Staff section provides a teacher directory, editable multi-class
 assignments, class-wise rosters, and teacher views limited to their assigned
 classes. Student-to-teacher mapping is derived from each student's class.
@@ -110,8 +120,15 @@ Create a production build with `npm run build`.
 
 This is a frontend MVP using sample institution, teacher, and student data.
 Admission applications, student records, course catalogs, enrollments, and
-timetables update the in-memory demo workspace; they are not persisted after a
-reload.
+timetables, class subjects, fee structures, and student fee approvals are saved
+in browser storage and remain available after a reload on the same browser.
+They are not synchronized to a server or across devices. Fee payments are
+recorded manually by the administrator; payment processing is not connected.
+Examination forms, submissions, holidays, timetables, and hall-ticket data are
+also browser-local. Online examination-fee checkout, provider verification,
+email/push notifications, and cross-device examination records require a
+server-side integration and are not enabled; hall-ticket issuance remains
+blocked until payment is securely confirmed.
 Teacher profiles and class assignments are also held in memory and are not
 server-synced; a production deployment needs a backend with role-based
 authorization for these records. The AI insights
