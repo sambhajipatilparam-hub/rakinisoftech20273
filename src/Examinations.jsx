@@ -3,6 +3,7 @@ import { ArrowLeft, Check, ClipboardList, Plus, Printer, Trash2 } from "lucide-r
 
 const EXAMS_KEY = "rakini.admin.examinations.v1";
 const HOLIDAYS_KEY = "rakini.admin.exam-holidays.v1";
+const HALL_TICKET_REGISTRY_KEY = "rakini.admin.hall-ticket-registry.v1";
 const SESSION_OPTIONS = ["Mid-term", "Final", "Supplementary", "Backlog"];
 
 function readRecords(key) {
@@ -58,6 +59,16 @@ function createDraft(classes, classSubjects) {
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value || 0);
+}
+
+function getAcademicYearCode(academicYear) {
+  const match = String(academicYear || "").match(/\b(\d{4})\b/);
+  if (!match) throw new Error("Academic year must include a four-digit year.");
+  return match[1];
+}
+
+function isValidHallTicketNumber(value, academicYearCode) {
+  return new RegExp(`^${academicYearCode}-\\d{4}$`).test(String(value || ""));
 }
 
 function dateKey(date) {
@@ -179,6 +190,10 @@ function ExaminationFormEditor({ initialExam, isNew, classes, classSubjects, onC
   function save(status) {
     if (!exam.name.trim() || !exam.academicYear.trim() || !exam.classNames.length) {
       setError("Enter an exam name and academic year, then select at least one class.");
+      return;
+    }
+    if (!/^\d{4}(?:-\d{4})?$/.test(exam.academicYear.trim())) {
+      setError("Enter a valid academic year beginning with four digits, for example 2027-2028.");
       return;
     }
     for (const className of exam.classNames) {
@@ -396,8 +411,7 @@ function SubmissionCorrectionModal({ submission, subjects, onClose, onSave }) {
       previousExamination: previousExamination.trim(),
       selectedSubjects,
       subjects: subjects.filter((subject) => selectedSubjects.includes(subject.id)),
-      hallTicketNumber: null,
-      status: "Submitted",
+      status: submission.status || "Submitted",
     }, changed.join(", "));
   }
 
@@ -466,6 +480,7 @@ export default function Examinations({ role, students, student, classSubjects = 
       return [];
     }
   });
+  const [hallTicketRegistry, setHallTicketRegistry] = useState(() => readRecords(HALL_TICKET_REGISTRY_KEY));
   const [editingExam, setEditingExam] = useState(null);
   const [correctingSubmission, setCorrectingSubmission] = useState(null);
   const [isNewExam, setIsNewExam] = useState(false);
@@ -480,11 +495,12 @@ export default function Examinations({ role, students, student, classSubjects = 
       localStorage.setItem(EXAMS_KEY, JSON.stringify(exams));
       localStorage.setItem(HOLIDAYS_KEY, JSON.stringify(holidays));
       localStorage.setItem(`${EXAMS_KEY}.submissions`, JSON.stringify(submissions));
+      localStorage.setItem(HALL_TICKET_REGISTRY_KEY, JSON.stringify(hallTicketRegistry));
     } catch (storageError) {
       console.error("Could not save examination workspace data.", storageError);
       setError("Examination data could not be saved in this browser.");
     }
-  }, [exams, holidays, submissions]);
+  }, [exams, holidays, submissions, hallTicketRegistry]);
 
   const availableClasses = useMemo(() => [...new Set([
     ...students.map((item) => item.className),
@@ -539,9 +555,91 @@ export default function Examinations({ role, students, student, classSubjects = 
       setError("Approve the class timetable before issuing hall tickets.");
       return;
     }
-    const sequence = submissions.filter((item) => item.examId === submission.examId && item.hallTicketNumber).length + 1;
-    const hallTicketNumber = `HT-${exam.academicYear.replace(/\D/g, "")}-${String(sequence).padStart(4, "0")}`;
-    updateSubmission(submission.id, { status: "Approved", hallTicketNumber }, `Administrator approved the form and generated hall ticket ${hallTicketNumber}.`);
+    const eligibleStudent = students.find((item) => item.id === submission.studentId && exam.classNames.includes(item.className));
+    if (!eligibleStudent) {
+      setError("This student is not approved as eligible for the selected examination class.");
+      return;
+    }
+    const eligibleSubjectIds = new Set(
+      (exam.subjectsByClass[submission.className] || [])
+        .filter((subject) => subject.eligible)
+        .map((subject) => subject.id)
+    );
+    if (!submission.selectedSubjects?.length || submission.selectedSubjects.every((subjectId) => !eligibleSubjectIds.has(subjectId))) {
+      setError("Approve at least one eligible subject before issuing a Hall Ticket.");
+      return;
+    }
+
+    let hallTicketNumber = submission.hallTicketNumber;
+    let academicYearCode;
+    try {
+      academicYearCode = getAcademicYearCode(exam.academicYear);
+    } catch (yearError) {
+      setError(yearError.message);
+      return;
+    }
+
+    if (hallTicketNumber) {
+      if (!isValidHallTicketNumber(hallTicketNumber, academicYearCode)) {
+        setError("The existing Hall Ticket Number is invalid for this academic year.");
+        return;
+      }
+    } else {
+      const existingSessionRecord = submissions.find((item) =>
+        item.id !== submission.id
+        && item.studentId === submission.studentId
+        && item.hallTicketNumber
+        && item.academicYear === submission.academicYear
+        && item.session === submission.session
+      );
+
+      if (existingSessionRecord) {
+        hallTicketNumber = existingSessionRecord.hallTicketNumber;
+      } else {
+        const usedNumbers = new Set([
+          ...hallTicketRegistry
+            .filter((item) => item.academicYearCode === academicYearCode)
+            .map((item) => item.hallTicketNumber),
+          ...submissions
+            .filter((item) => item.hallTicketNumber)
+            .map((item) => item.hallTicketNumber),
+        ]);
+
+        let sequence = 1;
+        while (usedNumbers.has(`${academicYearCode}-${String(sequence).padStart(4, "0")}`)) {
+          sequence += 1;
+        }
+        if (sequence > 9999) {
+          setError(`The Hall Ticket serial sequence for ${academicYearCode} is exhausted.`);
+          return;
+        }
+        hallTicketNumber = `${academicYearCode}-${String(sequence).padStart(4, "0")}`;
+      }
+    }
+
+    setHallTicketRegistry((current) => {
+      if (current.some((item) =>
+        item.hallTicketNumber === hallTicketNumber
+        || (item.academicYearCode === academicYearCode && item.studentId === submission.studentId && item.session === submission.session)
+      )) return current;
+      return [...current, {
+        hallTicketNumber,
+        academicYearCode,
+        academicYear: exam.academicYear,
+        session: submission.session,
+        studentId: submission.studentId,
+        studentName: submission.studentName,
+        examId: exam.id,
+        generatedAt: new Date().toISOString(),
+        fixed: true,
+      }];
+    });
+
+    updateSubmission(
+      submission.id,
+      { status: "Approved", hallTicketNumber },
+      `Administrator approved the form and assigned fixed hall ticket ${hallTicketNumber}.`
+    );
     setError("");
     setNotice(`Hall ticket ${hallTicketNumber} was generated.`);
   }
@@ -619,6 +717,13 @@ export default function Examinations({ role, students, student, classSubjects = 
           </table></div>
           {examSubmissions.map((submission) => <details className="exam-audit-details" key={submission.id}><summary>{submission.studentName} · submitted form and audit history</summary><button className="secondary-button" onClick={() => setCorrectingSubmission(submission)}>Authorize form correction</button><dl className="student-record-grid"><div><dt>Date of birth</dt><dd>{submission.dateOfBirth}</dd></div><div><dt>Contact</dt><dd>{submission.contact}</dd></div><div><dt>Academic year / session</dt><dd>{submission.academicYear} · {submission.session}</dd></div><div><dt>Selected subjects</dt><dd>{submission.subjects.map((subject) => subject.name).join(", ")}</dd></div><div><dt>Previous examination</dt><dd>{submission.previousExamination || "—"}</dd></div></dl>{submission.photo && <img className="exam-submitted-photo" src={submission.photo} alt={`${submission.studentName} submitted photograph`} />}<ul>{submission.audit.map((entry, index) => <li key={`${entry.at}-${index}`}>{new Date(entry.at).toLocaleString()} · {entry.action}</li>)}</ul></details>)}
           {correctingSubmission && <SubmissionCorrectionModal submission={correctingSubmission} subjects={selectedExam.subjectsByClass[correctingSubmission.className] || []} onClose={() => setCorrectingSubmission(null)} onSave={(patch, changes) => { updateSubmission(correctingSubmission.id, patch, `Administrator authorized correction: ${changes}.`); setCorrectingSubmission(null); setNotice("Authorized form correction saved and added to the audit history."); }} />}
+        </section>
+        <section className="panel exam-review-panel">
+          <div className="panel-heading"><div><h2>Permanent Hall Ticket registry</h2><p>{getAcademicYearCode(selectedExam.academicYear)} serial numbers remain fixed for approved examination records.</p></div></div>
+          <div className="table-scroll"><table><thead><tr><th>Hall Ticket</th><th>Student</th><th>Academic year</th><th>Session</th><th>Generated</th></tr></thead><tbody>
+            {hallTicketRegistry.filter((item) => item.academicYearCode === getAcademicYearCode(selectedExam.academicYear)).map((item) => <tr key={item.hallTicketNumber}><td>{item.hallTicketNumber}</td><td>{item.studentName}</td><td>{item.academicYear}</td><td>{item.session}</td><td>{new Date(item.generatedAt).toLocaleString()}</td></tr>)}
+            {!hallTicketRegistry.some((item) => item.academicYearCode === getAcademicYearCode(selectedExam.academicYear)) && <tr><td className="empty-row" colSpan="5">No Hall Ticket Numbers have been permanently recorded for this academic year.</td></tr>}
+          </tbody></table></div>
         </section>
         <section className="panel exam-review-panel">
           <div className="panel-heading"><div><h2>Class-wise timetable</h2><p>Generate schedules around the configured dates and holidays, then approve them for hall tickets.</p></div><span className="exam-badge">{selectedExam.timetableStatus}</span></div>

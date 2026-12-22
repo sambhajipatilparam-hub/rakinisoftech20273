@@ -26,6 +26,9 @@ backlog subjects, draft/published forms, locked student submissions,
 administrator-authorized corrections with audit history, holiday-aware
 Monday-to-Saturday timetable generation, timetable approval, and configurable
 hall-ticket branding. Published forms appear on eligible student dashboards.
+Hall Ticket Numbers use the permanent format `YYYY-NNNN` (for example,
+`2027-0001`). Serial numbers are allocated globally across all classes in an
+academic year and remain fixed for approved student examination records.
 The Staff section provides a teacher directory, editable multi-class
 assignments, class-wise rosters, and teacher views limited to their assigned
 classes. Student-to-teacher mapping is derived from each student's class.
