@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Rakini Smart Education
 
 A responsive React and Vite front-end prototype for the Rakini Smart Education
@@ -132,3 +133,6 @@ metadata use browser storage. Image upload is supported; email/push
 notifications, recording, and cross-device whiteboard/notebook sync are not
 implemented. PDF export is supported, but importing PDFs, infinite-canvas
 manipulation, and object-level selection/resizing are not included yet.
+=======
+# rakinisoftech20273
+>>>>>>> 67ac697d02839870283132b5e702c9eecfbed596
