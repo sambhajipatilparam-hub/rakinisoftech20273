@@ -858,6 +858,93 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
 .exam-ticket-subjects { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid #eceef3; font-size: 8px; }
 .exam-hall-ticket > p { padding-top: 8px; border-top: 1px solid #eceef3; font-size: 8px; }
 .no-print { display: flex; margin: 0 auto; }
+
+.learning-notice { padding: 9px 11px; margin: 10px 0; border: 1px solid #e2eee6; border-radius: 6px; color: #57846a; background: #f8fcf9; font-size: 8px; }
+.learning-empty { color: #9294a6; font-size: 8px; }
+.compiler-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; min-height: 620px; }
+.compiler-sidebar, .compiler-workspace { border: 1px solid #eceef3; border-radius: 9px; background: #fff; }
+.compiler-sidebar { padding: 10px; }
+.compiler-sidebar-heading { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 10px; color: #45475b; font-size: 9px; }
+.compiler-sidebar-heading button, .compiler-files button, .compiler-toolbar button, .compiler-output button { display: inline-grid; place-items: center; border: 1px solid #e8e9f0; border-radius: 5px; background: #fff; color: #6965ca; cursor: pointer; }
+.compiler-sidebar-heading button { width: 28px; height: 28px; }
+.compiler-project { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 7px; border: 0; border-radius: 6px; color: #77798d; background: transparent; text-align: left; }
+.compiler-project.active { color: #6965ca; background: #f2f1ff; }
+.compiler-project span { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.compiler-project strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.compiler-project small { font-size: 7px; }
+.compiler-workspace { display: flex; min-width: 0; flex-direction: column; overflow: hidden; }
+.compiler-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px; border-bottom: 1px solid #eceef3; }
+.compiler-toolbar input, .compiler-toolbar select { height: 30px; border: 1px solid #e8e9f0; border-radius: 5px; color: #55576b; background: #fff; font-size: 8px; }
+.compiler-toolbar input { width: 170px; padding: 0 8px; }
+.compiler-toolbar select { max-width: 130px; }
+.compiler-toolbar button { width: 30px; height: 30px; }
+.compiler-editor-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); flex: 1; min-height: 350px; }
+.compiler-files { border-right: 1px solid #eceef3; background: #fafafd; }
+.compiler-files > div { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 8px; color: #77798d; font-size: 8px; }
+.compiler-files > div button { display: grid; width: 24px; height: 24px; place-items: center; border: 0; background: transparent; color: #6965ca; }
+.compiler-files > button { display: flex; width: 100%; align-items: center; gap: 5px; padding: 7px 8px; border: 0; color: #77798d; background: transparent; font-size: 8px; }
+.compiler-files > button.active { color: #6965ca; background: #efeffa; }
+.compiler-editor { width: 100%; min-height: 350px; resize: none; border: 0; outline: none; padding: 14px; font: 11px/1.7 Consolas, Monaco, monospace; tab-size: 2; }
+.compiler-editor-dark { color: #dde2ef; background: #202230; caret-color: #fff; }
+.compiler-editor-light { color: #34364a; background: #fff; }
+.compiler-console { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 8px; min-height: 150px; padding: 8px; border-top: 1px solid #eceef3; }
+.compiler-console label { display: flex; flex-direction: column; gap: 5px; color: #77798d; font-size: 8px; }
+.compiler-console textarea { height: 112px; resize: vertical; border: 1px solid #e8e9f0; border-radius: 5px; padding: 8px; font: 9px monospace; }
+.compiler-output { min-width: 0; border: 1px solid #e8e9f0; border-radius: 5px; background: #fafafd; }
+.compiler-output > div { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 8px; color: #77798d; font-size: 8px; }
+.compiler-output button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; }
+.compiler-output pre { max-height: 110px; overflow: auto; margin: 0; padding: 8px; color: #55576b; font: 9px/1.6 Consolas, monospace; white-space: pre-wrap; }
+.compiler-html-preview { width: 100%; height: 112px; border: 0; background: #fff; }
+.compiler-actions { display: flex; align-items: center; gap: 8px; padding: 8px; border-top: 1px solid #eceef3; color: #9294a6; font-size: 8px; }
+.compiler-actions button { display: inline-flex; align-items: center; gap: 5px; border: 0; color: #6965ca; background: transparent; }
+.compiler-actions span { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.compiler-fullscreen { position: fixed; z-index: 65; inset: 12px; padding: 12px; border-radius: 10px; background: #f6f7fb; }
+.compiler-fullscreen .compiler-layout { height: calc(100vh - 130px); }
+.learning-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+.learning-filters label { display: flex; flex-direction: column; gap: 5px; color: #77798d; font-size: 8px; }
+.learning-filters select { height: 32px; min-width: 180px; border: 1px solid #e8e9f0; border-radius: 5px; background: #fff; }
+.lecture-upload, .learning-library, .learning-history, .youtube-search, .learning-admin-settings { padding: 14px; margin-bottom: 12px; }
+.learning-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 10px 0; }
+.learning-form-grid label { display: flex; flex-direction: column; gap: 5px; color: #77798d; font-size: 8px; }
+.learning-form-grid input, .learning-form-grid textarea { height: 32px; border: 1px solid #e8e9f0; border-radius: 5px; padding: 0 8px; font-size: 9px; }
+.learning-form-grid textarea { height: auto; padding: 8px; }
+.learning-wide { grid-column: 1 / -1; }
+.learning-admin-settings label { display: flex; align-items: center; gap: 7px; padding: 7px 0; color: #696b7e; font-size: 9px; }
+.video-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.video-card { overflow: hidden; border: 1px solid #eceef3; border-radius: 8px; background: #fff; }
+.video-card > div:last-child { display: flex; flex-direction: column; gap: 5px; padding: 10px; }
+.video-card h3 { margin: 3px 0 0; color: #45475b; font-size: 10px; }
+.video-card p { margin: 0; color: #77798d; font-size: 8px; }
+.video-card small { color: #9294a6; font-size: 7px; }
+.video-card a, .video-card button { display: inline-flex; align-items: center; gap: 5px; width: fit-content; border: 0; color: #6965ca; background: transparent; font-size: 8px; text-decoration: none; }
+.video-placeholder { display: grid; min-height: 120px; place-items: center; align-content: center; gap: 7px; color: #fff; background: linear-gradient(135deg, #6965ca, #3e3d79); }
+.video-placeholder span { font-size: 8px; }
+.video-card > img { width: 100%; height: 130px; object-fit: cover; background: #eee; }
+.youtube-search form { display: flex; align-items: center; gap: 7px; padding: 8px 0 12px; }
+.youtube-search form input { flex: 1; height: 32px; border: 1px solid #e8e9f0; border-radius: 5px; padding: 0 8px; }
+.youtube-search form button { height: 32px; border: 0; border-radius: 5px; padding: 0 12px; color: #fff; background: #6965ca; }
+.learning-history > div:last-child { display: grid; gap: 6px; }
+.learning-history > div:last-child span { display: flex; justify-content: space-between; color: #77798d; font-size: 8px; }
+.learning-history small { color: #9294a6; }
+@media (max-width: 900px) {
+  .compiler-layout { grid-template-columns: 1fr; }
+  .compiler-sidebar { max-height: 180px; overflow-y: auto; }
+  .compiler-toolbar { flex-wrap: wrap; }
+  .compiler-editor-grid { grid-template-columns: 120px minmax(0, 1fr); }
+  .video-card-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .compiler-editor-grid { grid-template-columns: 1fr; }
+  .compiler-files { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid #eceef3; }
+  .compiler-files > div { min-width: 80px; }
+  .compiler-files > button { width: auto; min-width: 100px; }
+  .compiler-console { grid-template-columns: 1fr; }
+  .compiler-toolbar input { width: 100%; }
+  .compiler-toolbar select { flex: 1; max-width: none; }
+  .learning-filters, .learning-form-grid { grid-template-columns: 1fr; }
+  .learning-wide { grid-column: auto; }
+  .video-card-grid { grid-template-columns: 1fr; }
+}
 @media print {
   body * { visibility: hidden !important; }
   .exam-hall-ticket, .exam-hall-ticket * { visibility: visible !important; }

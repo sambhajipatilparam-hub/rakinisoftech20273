@@ -37,6 +37,7 @@ import {
 import StudentNotebooks from "./StudentNotebooks.jsx";
 import Assignments from "./Assignments.jsx";
 import Examinations, { StudentExamNotices } from "./Examinations.jsx";
+import { OnlineCompiler, VideoLectures } from "./OnlineLearning.jsx";
 import { StudentDigitalLibrary, TeacherDigitalLibrary } from "./DigitalLibrary.jsx";
 import { sampleTeacherResources } from "./digitalLibraryData.js";
 import { liveKitClientConfigured, useAuth } from "./auth.jsx";
@@ -66,6 +67,7 @@ const navigation = [
     label: "Operations",
     items: [
       { name: "Fees", icon: WalletCards },
+      { name: "Video Lectures", icon: CalendarDays },
       { name: "Analytics", icon: ChartNoAxesCombined },
     ],
   },
@@ -83,6 +85,8 @@ const roleNavigation = {
       { name: "AI Teacher", icon: Sparkles, badge: "AI" },
       { name: "Assignments", icon: ClipboardList },
       { name: "Question Papers", icon: FileCheck2 },
+      { name: "Online Compiler", icon: FileCheck2 },
+      { name: "Video Lectures", icon: CalendarDays },
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Student Analytics", icon: ChartNoAxesCombined },
     ],
@@ -99,6 +103,8 @@ const roleNavigation = {
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Assignments", icon: ClipboardList },
       { name: "Exams", icon: FileCheck2 },
+      { name: "Online Compiler", icon: FileCheck2 },
+      { name: "Video Lectures", icon: CalendarDays },
       { name: "Results", icon: ChartNoAxesCombined },
       { name: "Attendance", icon: CalendarCheck },
       { name: "Fees", icon: WalletCards },
@@ -2307,7 +2313,25 @@ export default function App() {
         </header>
 
         <div className="content-area">
-          {activeRole !== "Admin" && activePage === "Assignments" ? (
+          {activeRole !== "Admin" && activePage === "Online Compiler" ? (
+            <OnlineCompiler
+              role={activeRole.toLowerCase()}
+              student={currentStudent}
+              teacher={currentTeacher}
+              classes={classOptions}
+              subjects={classSubjects}
+              auth={auth}
+            />
+          ) : activeRole !== "Admin" && activePage === "Video Lectures" ? (
+            <VideoLectures
+              role={activeRole.toLowerCase()}
+              student={currentStudent}
+              teacher={currentTeacher}
+              classes={classOptions}
+              subjects={classSubjects}
+              auth={auth}
+            />
+          ) : activeRole !== "Admin" && activePage === "Assignments" ? (
             <Assignments key={activeRole} role={activeRole} auth={auth} />
           ) : activeRole === "Student" && activePage === "My Courses" ? (
             <StudentCoursesPage student={currentStudent} courses={courses} students={students} onEnroll={enrollCurrentStudent} />
@@ -2424,6 +2448,8 @@ export default function App() {
                 onEditTeacher={(teacher) => { setEditingTeacher(teacher); setShowTeacherModal(true); }}
                 onManageClass={setManagingClass}
               />
+          ) : activePage === "Video Lectures" ? (
+            <VideoLectures role="admin" student={currentStudent} teacher={currentTeacher} classes={classOptions} subjects={classSubjects} auth={auth} />
           ) : activePage === "Fees" ? (
             auth.configured && auth.role !== "admin"
               ? <section className="panel teacher-empty-panel">Administrator access is required to manage fee structures and approvals.</section>

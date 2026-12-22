@@ -32,6 +32,13 @@ academic year and remain fixed for approved student examination records.
 The Staff section provides a teacher directory, editable multi-class
 assignments, class-wise rosters, and teacher views limited to their assigned
 classes. Student-to-teacher mapping is derived from each student's class.
+The Teacher and Student panels include an Online Compiler and Video Lectures
+workspace. Projects use browser-local autosave and revision snapshots; production
+cross-device project storage requires authenticated server storage. JavaScript
+and HTML previews run in browser-isolated workers or sandboxed frames, while
+other languages require a secured Judge0-compatible execution service. Video
+lectures use class/subject metadata and local approval; YouTube recommendations
+require `VITE_YOUTUBE_API_KEY` and return at most three ranked results.
 The Teacher App also includes a virtual-classroom flow with scheduled or
 instant demo meetings, an automatically opened interactive whiteboard,
 autosaved multi-page notes, and student note sharing with PDF export.
